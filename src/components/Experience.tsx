@@ -8,20 +8,68 @@ import TreeSystem from './TreeSystem';
 import CrystalOrnaments from './CrystalOrnaments';
 import { TreeContext, TreeContextType } from '../types';
 
+// 树的整体包围范围 (世界坐标，group 已下移 2)：
+// 照片/树干底部约 -9.65，树冠顶部约 +6，树冠最宽半径约 6.3
+const TREE_BOTTOM_Y = -9.65;
+const TREE_TOP_Y = 6.0;
+const TREE_HEIGHT = TREE_TOP_Y - TREE_BOTTOM_Y;
+const TREE_HALF_WIDTH = 6.5;
+
+// 画面留白比例：底部和左右留少量边距；顶部按标题栏实际占用高度动态计算，避免树尖被遮挡
+const TOP_MARGIN_FALLBACK = 0.14;
+const TOP_MARGIN_PADDING = 12; // 标题栏下沿再留一点空隙 (px)
+const BOTTOM_MARGIN = 0.04;
+const SIDE_MARGIN = 0.03;
+
+// 相机前后轻微漂浮的幅度，取景距离要把这部分也留出来
+const FLOAT_Z_AMPLITUDE = 1.5;
+const CHAOS_Z = 22;
+
+// 读取顶部标题栏底边占视口高度的比例
+const getTopMargin = () => {
+  const header = document.querySelector('main header');
+  if (!header) return TOP_MARGIN_FALLBACK;
+  const bottom = header.getBoundingClientRect().bottom + TOP_MARGIN_PADDING;
+  return Math.min(Math.max(bottom / window.innerHeight, 0.05), 0.4);
+};
+
 const Rig = () => {
   const { state, zoomOffset } = useContext(TreeContext) as TreeContextType;
   useFrame((state3d) => {
     // Gentle floating camera movement
     const t = state3d.clock.getElapsedTime();
-    // Move camera out when Chaos, in when Formed
-    // Apply zoomOffset (clamped to avoid clipping)
-    const baseZ = state === 'CHAOS' ? 22 : 16;
-    const targetZ = Math.max(5, Math.min(baseZ + zoomOffset, 50));
-    const targetY = state === 'CHAOS' ? 2 : 0;
+    const camera = state3d.camera as THREE.PerspectiveCamera;
 
-    state3d.camera.position.z = THREE.MathUtils.lerp(state3d.camera.position.z, targetZ + Math.sin(t * 0.2) * 2, 0.02);
-    state3d.camera.position.y = THREE.MathUtils.lerp(state3d.camera.position.y, targetY + Math.cos(t * 0.2) * 1, 0.02);
-    state3d.camera.lookAt(0, 0, 0);
+    let fitZ = CHAOS_Z;
+    let targetLookY = 0;
+
+    if (state === 'FORMED') {
+      // 按视口实际宽高比计算能完整装下整棵树的相机距离（垂直 / 水平取较远者）
+      const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+      const tanH = tanV * camera.aspect;
+      const topMargin = getTopMargin();
+
+      const usableVertical = 1 - topMargin - BOTTOM_MARGIN;
+      const usableHorizontal = 1 - SIDE_MARGIN * 2;
+
+      const fitVertical = TREE_HEIGHT / 2 / usableVertical / tanV;
+      const fitHorizontal = TREE_HALF_WIDTH / usableHorizontal / tanH;
+
+      const framingZ = Math.max(fitVertical, fitHorizontal);
+      fitZ = framingZ + FLOAT_Z_AMPLITUDE;
+
+      // 把树放在「标题栏下沿 ~ 底部留白」这段可用区域的中心
+      // 垂直方向占满时，树顶正好落在标题栏下沿；水平方向占满时，树在可用区域内居中
+      const halfHeightAtZ = framingZ * tanV;
+      const centerY = (TREE_TOP_Y + TREE_BOTTOM_Y) / 2;
+      targetLookY = centerY + halfHeightAtZ * (topMargin - BOTTOM_MARGIN);
+    }
+
+    const targetZ = Math.max(5, Math.min(fitZ + zoomOffset, 50));
+
+    camera.position.z = THREE.MathUtils.lerp(camera.position.z, targetZ + Math.sin(t * 0.2) * FLOAT_Z_AMPLITUDE, 0.02);
+    camera.position.y = THREE.MathUtils.lerp(camera.position.y, targetLookY + Math.cos(t * 0.2) * 0.6, 0.02);
+    camera.lookAt(0, targetLookY, 0);
   });
   return null;
 };
