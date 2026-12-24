@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-// 背景音乐（Every Summertime - Chalerese Cabusas & NIKI & Jacob Ray）
+// 背景音乐（Every Summertime - NIKI）
 const MUSIC_URL = `${import.meta.env.BASE_URL}music/every-summertime.mp3`;
 const MUSIC_VOLUME = 0.7;
 

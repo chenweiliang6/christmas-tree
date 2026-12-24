@@ -174,6 +174,7 @@ const Experience: React.FC = () => {
       <Rig />
 
       {/* Post Processing - Optimized for Clarity (No DoF) */}
+      {/* 注意：Bloom 不要开启 mipmapBlur，其 MipmapBlurPass 在当前 half-float + 透明画布组合下会偶发把整帧渲染成全黑（闪烁） */}
       <EffectComposer enableNormalPass={false}>
         <Bloom
           luminanceThreshold={1.0}
