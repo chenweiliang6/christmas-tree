@@ -1,12 +1,42 @@
 import React, { useEffect, useRef, useContext, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { FilesetResolver, GestureRecognizer, DrawingUtils, NormalizedLandmark } from '@mediapipe/tasks-vision';
 import { TreeContext, TreeContextType } from '../types';
+
+type Delegate = 'GPU' | 'CPU';
+
+// 把初始化过程中的各种异常翻译成用户能看懂、能照着处理的提示
+const describeError = (error: unknown): string => {
+  const err = (error ?? {}) as { name?: string; message?: string };
+  const name = err.name ?? '';
+  const message = err.message ?? String(error ?? '');
+
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || /device not found/i.test(message)) {
+    return '未检测到摄像头设备。手势控制需要摄像头：请连接摄像头并允许浏览器访问后重试。';
+  }
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+    return '摄像头权限被拒绝。请在浏览器地址栏的站点设置中允许摄像头访问后重试。';
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError') {
+    return '摄像头被其他程序占用或无法读取。请关闭占用摄像头的程序（如会议软件、相机应用）后重试。';
+  }
+  if (name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError') {
+    return '摄像头不支持当前的分辨率或帧率，请更换摄像头后重试。';
+  }
+  if (message === 'INSECURE_CONTEXT') {
+    return '手势控制需要在安全环境下使用：请通过 https 或 http://localhost 打开本页面（用局域网 http://IP 访问时浏览器不允许调用摄像头）。';
+  }
+  if (name === 'AbortError' || /model|wasm|fetch|import|network|failed to load/i.test(message)) {
+    return '手势识别模型加载失败，请检查网络连接后重试。';
+  }
+  return `手势初始化失败：${message || '未知错误'}`;
+};
 
 const GestureInput: React.FC = () => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  const { setState, setRotationSpeed, setRotationBoost, setPointer, state: appState, setHoverProgress, setClickTrigger, selectedPhotoUrl, setPanOffset, setZoomOffset } = useContext(TreeContext) as TreeContextType;
+  const { setState, setRotationSpeed, setRotationBoost, setPointer, state: appState, setHoverProgress, setClickTrigger, selectedPhotoUrl, setPanOffset, setZoomOffset, setWebcamEnabled } = useContext(TreeContext) as TreeContextType;
 
   const stateRef = useRef(appState);
   const photoRef = useRef(selectedPhotoUrl);
@@ -17,6 +47,8 @@ const GestureInput: React.FC = () => {
   }, [appState, selectedPhotoUrl]);
 
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   const recognizerRef = useRef<GestureRecognizer | null>(null);
   const requestRef = useRef<number | null>(null);
@@ -49,63 +81,119 @@ const GestureInput: React.FC = () => {
 
   useEffect(() => {
     let mounted = true;
+    let stream: MediaStream | null = null;
+
     const setupMediaPipe = async () => {
+      setLoading(true);
+      setError(null);
       try {
+        // 0. 浏览器只在安全上下文（https / localhost）下提供 mediaDevices，
+        //    用局域网 http://IP 打开时它是 undefined，提前给出明确提示
+        if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+          throw new Error('INSECURE_CONTEXT');
+        }
+
         // 1. Start Camera Access (Parallel)
-        const streamPromise = navigator.mediaDevices.getUserMedia({
-          video: { width: 320, height: 240, frameRate: { ideal: 30 } }
-        });
+        //    拿到流就立即记下来：即使后面模型加载失败，catch 里也能把摄像头释放掉
+        const streamPromise = navigator.mediaDevices
+          .getUserMedia({ video: { width: 320, height: 240, frameRate: { ideal: 30 } } })
+          .then((s) => {
+            stream = s;
+            return s;
+          });
+        // 摄像头失败时避免未处理的 rejection 告警；真正的错误在下面的 await 里处理
+        streamPromise.catch(() => {});
 
         // 2. Start MediaPipe Loading (Parallel)
+        //    默认用 GPU 委托；部分设备/驱动不支持时创建会失败或识别不到手，回退到 CPU 委托
         const recognizerPromise = (async () => {
           const vision = await FilesetResolver.forVisionTasks(
             `${import.meta.env.BASE_URL}wasm`
           );
-          return GestureRecognizer.createFromOptions(vision, {
-            baseOptions: {
-              modelAssetPath: `${import.meta.env.BASE_URL}models/gesture_recognizer.task`,
-              delegate: "GPU"
-            },
-            runningMode: "VIDEO",
-            numHands: 2
-          });
+          const create = (delegate: Delegate) =>
+            GestureRecognizer.createFromOptions(vision, {
+              baseOptions: {
+                modelAssetPath: `${import.meta.env.BASE_URL}models/gesture_recognizer.task`,
+                delegate
+              },
+              runningMode: "VIDEO",
+              numHands: 2
+            });
+
+          try {
+            return await create('GPU');
+          } catch (gpuError) {
+            console.warn('MediaPipe GPU delegate failed, falling back to CPU:', gpuError);
+            return await create('CPU');
+          }
         })();
+        recognizerPromise.catch(() => {});
 
         // 3. Wait for both to complete
-        const [stream, recognizer] = await Promise.all([streamPromise, recognizerPromise]);
+        const [mediaStream, recognizer] = await Promise.all([streamPromise, recognizerPromise]);
+        stream = mediaStream;
 
-        if (!mounted) return;
+        if (!mounted) {
+          stream.getTracks().forEach(track => track.stop());
+          recognizer.close();
+          return;
+        }
 
         recognizerRef.current = recognizer;
 
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          videoRef.current.onloadedmetadata = () => {
-            videoRef.current?.play();
-            if (canvasRef.current && videoRef.current) {
-              canvasRef.current.width = videoRef.current.videoWidth;
-              canvasRef.current.height = videoRef.current.videoHeight;
-            }
+        const video = videoRef.current;
+        if (!video) return;
+
+        video.srcObject = stream;
+        video.onloadedmetadata = () => {
+          if (!mounted) return;
+          video.play().catch((playError) => {
+            console.error('Failed to play webcam video:', playError);
+            if (!mounted) return;
+            stream?.getTracks().forEach(track => track.stop());
+            if (video.srcObject) video.srcObject = null;
+            recognizerRef.current?.close();
+            recognizerRef.current = null;
             setLoading(false);
-            lastFrameTimeRef.current = Date.now();
-            predictWebcam();
-          };
+            setError('无法播放摄像头画面，请关闭占用摄像头的程序后重试。');
+          });
+          if (canvasRef.current) {
+            canvasRef.current.width = video.videoWidth;
+            canvasRef.current.height = video.videoHeight;
+          }
+          setLoading(false);
+          lastVideoTime.current = -1;
+          lastFrameTimeRef.current = Date.now();
+          if (requestRef.current === null) predictWebcam();
+        };
+      } catch (initError) {
+        console.error("Error initializing MediaPipe:", initError);
+        // 初始化失败时如果摄像头已经拿到，也要释放掉，避免摄像头指示灯一直亮着
+        stream?.getTracks().forEach(track => track.stop());
+        recognizerRef.current?.close();
+        recognizerRef.current = null;
+        if (mounted) {
+          setLoading(false);
+          setError(describeError(initError));
         }
-      } catch (error) {
-        console.error("Error initializing MediaPipe:", error);
-        setLoading(false);
       }
     };
     setupMediaPipe();
     return () => {
       mounted = false;
-      if (requestRef.current !== null) cancelAnimationFrame(requestRef.current);
-      if (videoRef.current && videoRef.current.srcObject) {
-        const stream = videoRef.current.srcObject as MediaStream;
-        stream.getTracks().forEach(track => track.stop());
+      if (requestRef.current !== null) {
+        cancelAnimationFrame(requestRef.current);
+        requestRef.current = null;
       }
+      if (videoRef.current && videoRef.current.srcObject) {
+        const activeStream = videoRef.current.srcObject as MediaStream;
+        activeStream.getTracks().forEach(track => track.stop());
+        videoRef.current.srcObject = null;
+      }
+      recognizerRef.current?.close();
+      recognizerRef.current = null;
     };
-  }, []);
+  }, [attempt]);
 
   const predictWebcam = () => {
     const now = Date.now();
@@ -446,6 +534,33 @@ const GestureInput: React.FC = () => {
         <div className="absolute inset-0 flex items-center justify-center text-2xl text-emerald-500 animate-pulse bg-black/90 z-20 cinzel">
           SYSTEM INITIALIZING...
         </div>
+      )}
+
+      {/* 初始化失败提示：挂到 body 上，避免被外层 z-0 的堆叠上下文压在 3D 场景下面 */}
+      {error && createPortal(
+        <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/80 backdrop-blur-sm p-6">
+          <div className="max-w-md w-full rounded-2xl border border-red-300/50 bg-black/80 px-6 py-5 text-center shadow-[0_0_40px_rgba(248,113,113,0.25)]">
+            <div className="text-red-200 cinzel tracking-widest text-base md:text-lg mb-2">⚠️ 手势控制未开启</div>
+            <p className="text-sm md:text-base text-red-100/90 leading-relaxed mb-4">{error}</p>
+            <div className="flex items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => setAttempt((n) => n + 1)}
+                className="cursor-pointer cinzel tracking-widest text-xs md:text-sm px-4 py-2 rounded-full border border-emerald-300/60 text-emerald-100 bg-black/40 hover:bg-emerald-300/15 transition-colors"
+              >
+                重试
+              </button>
+              <button
+                type="button"
+                onClick={() => setWebcamEnabled(false)}
+                className="cursor-pointer cinzel tracking-widest text-xs md:text-sm px-4 py-2 rounded-full border border-white/30 text-white/80 bg-black/40 hover:bg-white/10 transition-colors"
+              >
+                关闭手势
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );

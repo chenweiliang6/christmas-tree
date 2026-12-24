@@ -2,6 +2,7 @@ import React, { useState, Suspense, useContext, useEffect, useRef, lazy } from '
 import { TreeContextType, AppState, TreeContext, PointerCoords } from './types';
 import Experience from './components/Experience';
 import TechEffects from './components/TechEffects';
+import BackgroundMusic from './components/BackgroundMusic';
 import { AnimatePresence, motion } from 'framer-motion';
 
 // 手势模块（MediaPipe + wasm + 模型约 9MB）按需加载，避免首屏下载
@@ -167,6 +168,9 @@ const AppContent: React.FC = () => {
             <AnimatePresence>
                 {selectedPhotoUrl && <PhotoModal url={selectedPhotoUrl} onClose={() => setSelectedPhotoUrl(null)} />}
             </AnimatePresence>
+
+            {/* 背景音乐：自动播放，被拦截时点任意位置开始播放 */}
+            <BackgroundMusic />
         </main>
     );
 };

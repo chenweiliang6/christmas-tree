@@ -177,13 +177,11 @@ const Experience: React.FC = () => {
       <EffectComposer enableNormalPass={false}>
         <Bloom
           luminanceThreshold={1.0}
-          mipmapBlur
+          mipmapBlur={false}
           intensity={0.6}
           radius={0.4}
           levels={8}
         />
-        <Noise opacity={0.04} />
-        <Vignette eskil={false} offset={0.1} darkness={1.0} />
       </EffectComposer>
     </Canvas>
   );
