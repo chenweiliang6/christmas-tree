@@ -52,6 +52,72 @@ const ShimmerMaterial = shaderMaterial(
 );
 extend({ ShimmerMaterial });
 
+// --- Local Fallback Photo (no network) ---
+const FALLBACK_PALETTES: [string, string, string][] = [
+  ['#0f172a', '#064e3b', '#fbbf24'],
+  ['#1e1b4b', '#0f766e', '#fca5a5'],
+  ['#14532d', '#065f46', '#fef08a'],
+  ['#3b0764', '#1e3a8a', '#f9a8d4'],
+  ['#422006', '#7f1d1d', '#fde68a'],
+  ['#083344', '#155e75', '#a5f3fc'],
+];
+
+const createFallbackTexture = (seed: number, year: number) => {
+  const size = 400;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size * 1.25;
+  const ctx = canvas.getContext('2d');
+
+  if (ctx) {
+    const [c1, c2, accent] = FALLBACK_PALETTES[seed % FALLBACK_PALETTES.length];
+    const { width: w, height: h } = canvas;
+
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, c1);
+    grad.addColorStop(1, c2);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // 柔和光晕
+    const glow = ctx.createRadialGradient(w * 0.5, h * 0.42, 10, w * 0.5, h * 0.42, w * 0.6);
+    glow.addColorStop(0, 'rgba(255,255,255,0.18)');
+    glow.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+
+    // 飘雪点
+    for (let i = 0; i < 60; i++) {
+      const x = (Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453) % 1;
+      const y = (Math.sin(seed * 39.346 + i * 11.135) * 24634.6345) % 1;
+      const r = 1 + (i % 3);
+      ctx.beginPath();
+      ctx.arc(Math.abs(x) * w, Math.abs(y) * h * 0.8, r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.fill();
+    }
+
+    // 装饰文字
+    ctx.fillStyle = accent;
+    ctx.font = 'bold 64px "Cinzel", "Times New Roman", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🎄', w * 0.5, h * 0.40);
+    ctx.font = 'bold 34px "Cinzel", "Times New Roman", serif';
+    ctx.fillText(`${year || 2024}`, w * 0.5, h * 0.62);
+    ctx.font = '18px "Cinzel", "Times New Roman", serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.72)';
+    ctx.fillText('MERRY CHRISTMAS', w * 0.5, h * 0.70);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  return tex;
+};
+
 // --- Photo Component ---
 const PolaroidPhoto: React.FC<{ url: string; position: THREE.Vector3; rotation: THREE.Euler; scale: number; id: string; shouldLoad: boolean; year: number }> = ({ url, position, rotation, scale, id, shouldLoad, year }) => {
   const [texture, setTexture] = useState<THREE.Texture | null>(null);
@@ -83,31 +149,15 @@ const PolaroidPhoto: React.FC<{ url: string; position: THREE.Vector3; rotation: 
         });
       },
       undefined, // onProgress
-      (error) => {
-        // 本地照片加载失败，使用 Picsum 随机照片
-        console.warn(`⚠️ Local image not found: ${url}, loading random photo...`);
-        const seed = id.split('-')[1] || '55';
-        const fallbackUrl = `https://picsum.photos/seed/${parseInt(seed) + 100}/400/500`;
-
-        loader.load(
-          fallbackUrl,
-          (fbTex) => {
-            fbTex.colorSpace = THREE.SRGBColorSpace;
-            fbTex.wrapS = THREE.ClampToEdgeWrapping;
-            fbTex.wrapT = THREE.ClampToEdgeWrapping;
-            fbTex.needsUpdate = true;
-            setTexture(fbTex);
-            setLoadStatus('fallback');
-            console.log(`✅ Loaded fallback image for ${url}`);
-          },
-          undefined,
-          (fallbackError) => {
-            console.error(`❌ Failed to load both local and fallback images for ${url}`, fallbackError);
-          }
-        );
+      () => {
+        // 本地照片加载失败，使用本地生成的占位图（不发起外网请求）
+        console.warn(`⚠️ Local image not found: ${url}, using local placeholder.`);
+        const seed = parseInt(id.split('-')[1] || '0', 10) || 0;
+        setTexture(createFallbackTexture(seed, year));
+        setLoadStatus('fallback');
       }
     );
-  }, [url, id, shouldLoad, loadStatus]);
+  }, [url, id, year, shouldLoad, loadStatus]);
 
   return (
     <group position={position} rotation={rotation} scale={scale * 1.2}>

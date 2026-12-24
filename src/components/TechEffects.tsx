@@ -79,7 +79,7 @@ const TechEffects: React.FC = () => {
       </div>
 
       {/* 边缘渐变晕影 */}
-      <div className="absolute inset-0 bg-gradient-radial from-transparent via-transparent to-black/40" />
+      <div className="absolute inset-0 bg-[radial-gradient(circle,transparent_0%,transparent_35%,rgba(0,0,0,0.4)_100%)]" />
     </div>
   );
 };

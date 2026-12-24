@@ -1,8 +1,13 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
-@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Inter:wght@300;400&display=swap');
+/* 本地字体，避免访问 Google Fonts */
+@font-face {
+  font-family: 'Cinzel';
+  src: url('/fonts/Cinzel-Bold.ttf') format('truetype');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
 
 /* 科技感动画 */
 @keyframes scan-vertical {
@@ -64,45 +69,39 @@
 }
 
 
-@layer utilities {
-  .animate-scan-vertical {
-    animation: scan-vertical 3s linear infinite;
-  }
+.animate-scan-vertical {
+  animation: scan-vertical 3s linear infinite;
+}
 
-  .animate-scan-horizontal {
-    animation: scan-horizontal 4s linear infinite;
-  }
+.animate-scan-horizontal {
+  animation: scan-horizontal 4s linear infinite;
+}
 
-  .animate-float {
-    animation: float linear infinite;
-  }
+.animate-float {
+  animation: float linear infinite;
+}
 
-  .animate-spin-slow {
-    animation: spin-slow 20s linear infinite;
-  }
+.animate-spin-slow {
+  animation: spin-slow 20s linear infinite;
+}
 
-  .animate-snowfall {
-    animation: snowfall linear infinite;
-  }
+.animate-snowfall {
+  animation: snowfall linear infinite;
+}
 
-  .animate-twinkle {
-    animation: twinkle 2s ease-in-out infinite;
-  }
-
-  .bg-gradient-radial {
-    background: radial-gradient(circle, var(--tw-gradient-stops));
-  }
+.animate-twinkle {
+  animation: twinkle 2s ease-in-out infinite;
 }
 
 body {
   margin: 0;
   background: #000;
   overflow: hidden;
-  font-family: 'Inter', sans-serif;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
 .cinzel {
-  font-family: 'Cinzel', serif;
+  font-family: 'Cinzel', 'Times New Roman', serif;
 }
 
 /* Custom scrollbar for webkit */
