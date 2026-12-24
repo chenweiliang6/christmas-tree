@@ -159,6 +159,22 @@ const PolaroidPhoto: React.FC<{ url: string; position: THREE.Vector3; rotation: 
     );
   }, [url, id, year, shouldLoad, loadStatus]);
 
+  // 按图片实际宽高比等比缩放，适配相框内的 0.9 × 0.9 正方形显示区（contain，不裁剪不变形）
+  const PHOTO_BOX = 0.9;
+  let photoW = PHOTO_BOX;
+  let photoH = PHOTO_BOX;
+  const img = texture?.image as { width?: number; height?: number } | undefined;
+  if (img?.width && img?.height) {
+    const aspect = img.width / img.height;
+    if (aspect >= 1) {
+      photoW = PHOTO_BOX;
+      photoH = PHOTO_BOX / aspect;
+    } else {
+      photoH = PHOTO_BOX;
+      photoW = PHOTO_BOX * aspect;
+    }
+  }
+
   return (
     <group position={position} rotation={rotation} scale={scale * 1.2}>
       {/* 相框边框 - 白色边框 */}
@@ -172,7 +188,7 @@ const PolaroidPhoto: React.FC<{ url: string; position: THREE.Vector3; rotation: 
       </mesh>
       {/* 照片内容 - 方案1: meshStandardMaterial */}
       <mesh position={[0, 0.15, 0.015]} userData={{ photoId: id, photoUrl: url }}>
-        <planeGeometry args={[0.9, 0.9]} />
+        <planeGeometry args={[photoW, photoH]} />
         {texture ? (
           <meshStandardMaterial
             key={texture.uuid}
@@ -184,8 +200,8 @@ const PolaroidPhoto: React.FC<{ url: string; position: THREE.Vector3; rotation: 
           <meshStandardMaterial color="#333" />
         )}
       </mesh>
-      {/* 扫光效果覆盖层 */}
-      <mesh position={[0, 0.15, 0.02]} scale={[0.9, 0.9, 1]}>
+      {/* 扫光效果覆盖层（覆盖整块照片显示区） */}
+      <mesh position={[0, 0.15, 0.02]} scale={[PHOTO_BOX, PHOTO_BOX, 1]}>
         <planeGeometry args={[1, 1]} />
         <shimmerMaterial transparent depthWrite={false} blending={THREE.AdditiveBlending} />
       </mesh>

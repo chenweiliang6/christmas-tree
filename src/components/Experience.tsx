@@ -1,6 +1,6 @@
 
-import React, { useContext } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import React, { useContext, useEffect } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Environment, OrbitControls, Stars, Sparkles } from '@react-three/drei';
 import { EffectComposer, Bloom, Vignette, Noise } from '@react-three/postprocessing';
 import * as THREE from 'three';
@@ -25,6 +25,20 @@ const SIDE_MARGIN = 0.03;
 const FLOAT_Z_AMPLITUDE = 1.5;
 const CHAOS_Z = 22;
 
+// 相机位置平滑系数（越大跟得越快）
+const CAMERA_SMOOTHING = 4;
+
+// 滚轮缩放：统一累加到 zoomOffset，与手势缩放共用同一份状态
+const WHEEL_ZOOM_SENSITIVITY = 0.02;
+const ZOOM_OFFSET_MIN = -20;
+const ZOOM_OFFSET_MAX = 40;
+
+// 把不同设备/模式的 wheel delta 归一化到像素，并限制单次幅度
+const normalizeWheelDelta = (e: WheelEvent) => {
+  const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? window.innerHeight : 1;
+  return THREE.MathUtils.clamp(e.deltaY * unit, -120, 120);
+};
+
 // 读取顶部标题栏底边占视口高度的比例
 const getTopMargin = () => {
   const header = document.querySelector('main header');
@@ -34,8 +48,25 @@ const getTopMargin = () => {
 };
 
 const Rig = () => {
-  const { state, zoomOffset } = useContext(TreeContext) as TreeContextType;
-  useFrame((state3d) => {
+  const { state, zoomOffset, setZoomOffset } = useContext(TreeContext) as TreeContextType;
+  const gl = useThree((s) => s.gl);
+
+  // 鼠标滚轮缩放：向下滚拉远（zoomOffset 增大），向上滚拉近
+  useEffect(() => {
+    const dom = gl.domElement;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const delta = normalizeWheelDelta(e);
+      if (delta === 0) return;
+      setZoomOffset((prev) =>
+        THREE.MathUtils.clamp(prev + delta * WHEEL_ZOOM_SENSITIVITY, ZOOM_OFFSET_MIN, ZOOM_OFFSET_MAX)
+      );
+    };
+    dom.addEventListener('wheel', onWheel, { passive: false });
+    return () => dom.removeEventListener('wheel', onWheel);
+  }, [gl, setZoomOffset]);
+
+  useFrame((state3d, delta) => {
     // Gentle floating camera movement
     const t = state3d.clock.getElapsedTime();
     const camera = state3d.camera as THREE.PerspectiveCamera;
@@ -67,8 +98,9 @@ const Rig = () => {
 
     const targetZ = Math.max(5, Math.min(fitZ + zoomOffset, 50));
 
-    camera.position.z = THREE.MathUtils.lerp(camera.position.z, targetZ + Math.sin(t * 0.2) * FLOAT_Z_AMPLITUDE, 0.02);
-    camera.position.y = THREE.MathUtils.lerp(camera.position.y, targetLookY + Math.cos(t * 0.2) * 0.6, 0.02);
+    const damp = (current: number, target: number) => THREE.MathUtils.damp(current, target, CAMERA_SMOOTHING, delta);
+    camera.position.z = damp(camera.position.z, targetZ + Math.sin(t * 0.2) * FLOAT_Z_AMPLITUDE);
+    camera.position.y = damp(camera.position.y, targetLookY + Math.cos(t * 0.2) * 0.6);
     camera.lookAt(0, targetLookY, 0);
   });
   return null;
@@ -134,9 +166,8 @@ const Experience: React.FC = () => {
       {/* Controls & Rig */}
       <OrbitControls
         enablePan={false}
-        enableZoom={true}
-        minDistance={8}
-        maxDistance={40}
+        // 缩放交给 Rig 统一处理（滚轮/手势都累加到 zoomOffset），避免 Rig 每帧覆盖相机位置导致缩放被拉回
+        enableZoom={false}
         maxPolarAngle={Math.PI / 1.6}
         target={[0, 2, 0]}
       />
