@@ -240,17 +240,15 @@ const TreeSystem: React.FC = () => {
 
     // 实际存在的照片文件列表
     const photoFiles = [
-      "2024_06_1.jpg", "2024_07_1.jpg", "2024_07_2.jpg",
-      "2024_09_1.jpg", "2024_09_2.jpg", "2024_09_3.jpg",
-      "2024_09_4.jpg", "2024_09_5.jpg", "2024_09_6.jpg",
-      "2024_10_1.jpg", "2024_11_1.jpg", "2024_12_1.jpg",
-      "2024_12_2.jpg", "2024_12_3.jpg", "2025_01_1.jpg",
-      "2025_01_2.jpg", "2025_01_3.jpg", "2025_01_4.jpg",
-      "2025_01_5.jpg", "2025_01_6.jpg", "2025_01_7.jpg",
-      "2025_02_1.jpg", "2025_05_1.jpg", "2025_06_1.jpg",
-      "2025_06_2.jpg", "2025_06_3.jpg", "2025_09_1.jpg",
-      "2025_10_1.jpg", "2025_10_2.jpg", "2025_11_1.jpg",
-      "2025_11_2.jpg"
+      "2026_02_01.jpg",
+      "2026_04_01.jpg",
+      "2026_05_01.jpg", "2026_05_02.jpg", "2026_05_03.jpg",
+      "2026_06_01.jpg", "2026_06_02.jpg", "2026_06_03.jpg",
+      "2026_07_01.jpg", "2026_07_02.jpg", "2026_07_03.jpg",
+      "2026_07_04.jpg", "2026_07_05.jpg", "2026_07_06.jpg",
+      "2026_07_07.jpg", "2026_07_08.jpg", "2026_07_09.jpg",
+      "2026_07_10.jpg", "2026_07_11.jpg", "2026_07_12.jpg",
+      "2026_07_13.jpg", "2026_07_14.jpg", "2026_07_15.jpg"
     ];
 
     // 按时间排序
@@ -488,8 +486,8 @@ const TreeSystem: React.FC = () => {
             year={obj.data.year}
           />
 
-          {/* Year Label - Only show for the first photo of each year */}
-          {obj.data.year && (index === 0 || photoObjects[index - 1].data.year !== obj.data.year) && (
+          {/* Year Label - Only show for the first photo of each year-month */}
+          {obj.data.year && (index === 0 || photoObjects[index - 1].data.year !== obj.data.year || photoObjects[index - 1].data.month !== obj.data.month) && (
             <group position={[0, 0.65, 0.05]}>
               {/* Shadow Layer */}
               <Text

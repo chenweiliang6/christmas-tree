@@ -24,10 +24,11 @@ dist-ssr
 *.sw?
 
 # Personal photos and media files
-public/photos/*.jpg
-public/photos/*.jpeg
-public/photos/*.png
-public/photos/*.gif
+# 照片需要在构建时打包进站点，已取消忽略；如后续不想公开，可恢复以下规则
+# public/photos/*.jpg
+# public/photos/*.jpeg
+# public/photos/*.png
+# public/photos/*.gif
 public/photos/tmp/
 
 # Keep README for documentation
