@@ -1,9 +1,11 @@
-import React, { useState, Suspense, useContext, useEffect, useRef } from 'react';
+import React, { useState, Suspense, useContext, useEffect, useRef, lazy } from 'react';
 import { TreeContextType, AppState, TreeContext, PointerCoords } from './types';
 import Experience from './components/Experience';
-import GestureInput from './components/GestureInput';
 import TechEffects from './components/TechEffects';
 import { AnimatePresence, motion } from 'framer-motion';
+
+// 手势模块（MediaPipe + wasm + 模型约 9MB）按需加载，避免首屏下载
+const GestureInput = lazy(() => import('./components/GestureInput'));
 
 
 // --- 梦幻光标组件 ---
@@ -106,7 +108,11 @@ const AppContent: React.FC = () => {
     return (
         <main className="relative w-full h-screen bg-black text-white overflow-hidden cursor-none">
             {/* 摄像头背景层 (z-0) */}
-            {webcamEnabled && <GestureInput />}
+            {webcamEnabled && (
+                <Suspense fallback={null}>
+                    <GestureInput />
+                </Suspense>
+            )}
 
             {/* 3D 场景层 (z-10) */}
             <div className="absolute inset-0 z-10">
@@ -120,7 +126,7 @@ const AppContent: React.FC = () => {
 
             {/* UI 层 (z-30) */}
             <div className="absolute inset-0 z-30 pointer-events-none flex flex-col justify-between p-8">
-                <header className="flex justify-between items-start">
+                <header className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                     <div>
                         <h1 className="text-4xl md:text-6xl font-bold cinzel text-transparent bg-clip-text bg-gradient-to-r from-red-300 via-green-200 to-amber-100 drop-shadow-[0_0_20px_rgba(255,255,255,0.5)]">
                             🎄 CHRISTMAS MEMORIES ❄️
@@ -128,6 +134,28 @@ const AppContent: React.FC = () => {
                         <p className="text-red-400/80 cinzel tracking-widest text-sm mt-2">
                             {state === 'CHAOS' ? '✨ SCATTERED MEMORIES // EXPLORE YOUR JOURNEY ✨' : '🎁 MEMORY TREE // TIMELINE OF LOVE 🎁'}
                         </p>
+                    </div>
+
+                    {/* 状态切换与手势开关按钮 (无摄像头时也能操作) */}
+                    <div className="flex flex-wrap items-center gap-2 md:justify-end">
+                        <motion.button
+                            type="button"
+                            onClick={() => setWebcamEnabled(!webcamEnabled)}
+                            whileHover={{ scale: 1.05 }}
+                            whileTap={{ scale: 0.95 }}
+                            className="pointer-events-auto cursor-pointer cinzel tracking-widest text-xs md:text-base px-4 py-2 md:px-5 md:py-2.5 rounded-full border border-cyan-300/60 text-cyan-100 bg-black/40 backdrop-blur-sm shadow-[0_0_20px_rgba(0,255,255,0.2)] hover:bg-cyan-300/15 hover:border-cyan-200 transition-colors whitespace-nowrap"
+                        >
+                            {webcamEnabled ? '🎥 关闭手势' : '🤚 开启手势'}
+                        </motion.button>
+                        <motion.button
+                            type="button"
+                            onClick={() => setState(state === 'CHAOS' ? 'FORMED' : 'CHAOS')}
+                            whileHover={{ scale: 1.05 }}
+                            whileTap={{ scale: 0.95 }}
+                            className="pointer-events-auto cursor-pointer cinzel tracking-widest text-xs md:text-base px-4 py-2 md:px-5 md:py-2.5 rounded-full border border-amber-300/60 text-amber-100 bg-black/40 backdrop-blur-sm shadow-[0_0_20px_rgba(255,215,0,0.25)] hover:bg-amber-300/15 hover:border-amber-200 transition-colors whitespace-nowrap"
+                        >
+                            {state === 'CHAOS' ? '🎄 拼成圣诞树' : '✨ 散开回忆'}
+                        </motion.button>
                     </div>
                 </header>
             </div>
@@ -147,7 +175,8 @@ const App: React.FC = () => {
     const [state, setState] = useState<AppState>('CHAOS');
     const [rotationSpeed, setRotationSpeed] = useState<number>(0.3); // 固定基础旋转速度
     const [rotationBoost, setRotationBoost] = useState<number>(0); // 额外加速度
-    const [webcamEnabled, setWebcamEnabled] = useState<boolean>(true);
+    // 默认不加载摄像头与手势模型（约 9MB），由用户点击开启
+    const [webcamEnabled, setWebcamEnabled] = useState<boolean>(false);
     const [pointer, setPointer] = useState<PointerCoords | null>(null);
     const [hoverProgress, setHoverProgress] = useState<number>(0);
     const [clickTrigger, setClickTrigger] = useState<number>(0);

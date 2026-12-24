@@ -73,7 +73,7 @@ const Experience: React.FC = () => {
       <Sparkles count={100} scale={18} size={2} speed={0.65} opacity={0.4} color="#4ecdc4" />
 
       <Environment
-        files={`${import.meta.env.BASE_URL}models/potsdamer_platz_1k.hdr`}
+        files={`${import.meta.env.BASE_URL}models/potsdamer_platz_256.hdr`}
         environmentIntensity={0.5}
       />
 
